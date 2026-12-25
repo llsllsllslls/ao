@@ -489,48 +489,95 @@
     if (branchSelect) branchSelect.value = state.subProfession;
 
     const sorted = sortOperators(filtered);
-    renderCards(sorted);
-    $('#resultMeta').innerHTML = filterState()
+    currentSorted = sorted;
+    visibleLimit = Math.min(PAGE_INITIAL, sorted.length);
+    renderCards(sorted.slice(0, visibleLimit));
+    updateLoadMore();
+    $('#resultMeta').innerHTML = (filterState()
       ? `找到 <strong>${sorted.length}</strong> 位干员 / 共 ${OPERATORS.length} 位`
-      : `共 <strong>${OPERATORS.length}</strong> 位干员`;
+      : `共 <strong>${OPERATORS.length}</strong> 位干员`)
+      + (visibleLimit < sorted.length ? ` · 已展示 ${visibleLimit} 位` : '');
     $('#resetFilters').hidden = !filterState();
 
     $('#cards').hidden = sorted.length === 0;
     $('#emptyState').hidden = sorted.length !== 0;
   }
 
+  const PAGE_INITIAL = 20;
+  const PAGE_STEP = 40;
+  let currentSorted = [];
+  let visibleLimit = 0;
+
+  function cardHtml(op) {
+    const classLabel = professionName(op.profession);
+    const tags = op.tags && op.tags.length
+      ? op.tags.map((tag) => `<span class="card-tag">${esc(tag)}</span>`).join('')
+      : `<span class="card-tag">${esc(op.subProfession)}</span>`;
+    const tierChip = op.evaluation
+      ? `<span class="tier-chip ${tierClass(op.evaluation.tier)}">${esc(op.evaluation.tier)}</span>`
+      : '';
+    return `
+      <article class="op-card prof-${esc(op.profession)}" data-id="${esc(op.id)}" data-rarity="${op.rarity}" data-class="${esc(classLabel)}"
+        tabindex="0" role="button" aria-label="查看干员 ${esc(op.name)} 的档案，${RARITY_LABELS[op.rarity] || op.rarity + '星'}，${esc(classLabel)}">
+        <div class="card-head">
+          <span class="class-badge">${esc(classLabel)}</span>
+          <span class="card-number">${esc(op.number || op.id)}</span>
+        </div>
+        <div class="card-avatar-wrap">
+          <span class="card-avatar-ring"></span>
+          <img class="card-avatar" src="${__arkImg('avatars',op.id)}" alt="" loading="lazy" decoding="async" width="180" height="180">
+        </div>
+        <div class="card-body">
+          <div class="card-rarity" aria-hidden="true">${stars(op.rarity)}</div>
+          <h3 class="card-name">${esc(op.name)}</h3>
+          <p class="card-en">${esc(op.en || '—')}</p>
+          <div class="card-tags">${tierChip}${tags}</div>
+        </div>
+        <div class="card-foot">
+          <span>${esc(op.position || '')}</span>
+          <span class="card-more">查看详情<svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></span>
+        </div>
+      </article>`;
+  }
+
   function renderCards(list) {
-    $('#cards').innerHTML = list.map((op) => {
-      const classLabel = professionName(op.profession);
-      const tags = op.tags && op.tags.length
-        ? op.tags.map((tag) => `<span class="card-tag">${esc(tag)}</span>`).join('')
-        : `<span class="card-tag">${esc(op.subProfession)}</span>`;
-      const tierChip = op.evaluation
-        ? `<span class="tier-chip ${tierClass(op.evaluation.tier)}">${esc(op.evaluation.tier)}</span>`
-        : '';
-      return `
-        <article class="op-card prof-${esc(op.profession)}" data-id="${esc(op.id)}" data-rarity="${op.rarity}" data-class="${esc(classLabel)}"
-          tabindex="0" role="button" aria-label="查看干员 ${esc(op.name)} 的档案，${RARITY_LABELS[op.rarity] || op.rarity + '星'}，${esc(classLabel)}">
-          <div class="card-head">
-            <span class="class-badge">${esc(classLabel)}</span>
-            <span class="card-number">${esc(op.number || op.id)}</span>
-          </div>
-          <div class="card-avatar-wrap">
-            <span class="card-avatar-ring"></span>
-            <img class="card-avatar" src="${__arkImg('avatars',op.id)}" alt="" loading="lazy" decoding="async" width="180" height="180">
-          </div>
-          <div class="card-body">
-            <div class="card-rarity" aria-hidden="true">${stars(op.rarity)}</div>
-            <h3 class="card-name">${esc(op.name)}</h3>
-            <p class="card-en">${esc(op.en || '—')}</p>
-            <div class="card-tags">${tierChip}${tags}</div>
-          </div>
-          <div class="card-foot">
-            <span>${esc(op.position || '')}</span>
-            <span class="card-more">查看详情<svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></span>
-          </div>
-        </article>`;
-    }).join('');
+    $('#cards').innerHTML = list.map(cardHtml).join('');
+  }
+
+  function updateLoadMore() {
+    const box = $('#loadMore');
+    if (!box) return;
+    const remain = currentSorted.length - visibleLimit;
+    if (remain <= 0) {
+      box.hidden = true;
+      box.innerHTML = '';
+    } else {
+      const step = Math.min(PAGE_STEP, remain);
+      box.hidden = false;
+      box.innerHTML = `<button class="btn btn-ghost btn-load-more" type="button" id="loadMoreBtn">展开更多 · 再显示 ${step} 位（剩余 ${remain} 位）</button>`;
+    }
+    const meta = $('#resultMeta');
+    if (meta) {
+      const base = filterState()
+        ? `找到 <strong>${currentSorted.length}</strong> 位干员 / 共 ${OPERATORS.length} 位`
+        : `共 <strong>${OPERATORS.length}</strong> 位干员`;
+      meta.innerHTML = base + (remain > 0 ? ` · 已展示 ${visibleLimit} 位` : '');
+    }
+  }
+
+  function initLoadMore() {
+    const box = $('#loadMore');
+    if (!box) return;
+    box.addEventListener('click', (event) => {
+      if (!event.target.closest('#loadMoreBtn')) return;
+      const next = Math.min(visibleLimit + PAGE_STEP, currentSorted.length);
+      const added = currentSorted.slice(visibleLimit, next);
+      if (added.length) {
+        $('#cards').insertAdjacentHTML('beforeend', added.map(cardHtml).join(''));
+      }
+      visibleLimit = next;
+      updateLoadMore();
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -5133,6 +5180,7 @@
     initToTop();
     initPriestess();
     initShortcuts();
+    initLoadMore();
     applyFilters();
     parseDeepLink();
   }

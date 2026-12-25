@@ -900,6 +900,19 @@ kbd {
   grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
   gap: 16px;
 }
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+.load-more[hidden] {
+  display: none;
+}
+.btn-load-more {
+  min-width: 260px;
+  border-style: dashed;
+  letter-spacing: 0.04em;
+}
 
 .op-card {
   position: relative;
@@ -8522,6 +8535,7 @@ kbd {
       </div>
 
       <div class="cards" id="cards"></div>
+      <div class="load-more" id="loadMore" hidden></div>
       <div class="empty-state" id="emptyState" hidden>
         <span class="empty-code">NO DATA</span>
         <h3>没有找到匹配的干员</h3>
